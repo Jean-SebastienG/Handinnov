@@ -2,55 +2,152 @@
 <html>
 <head>
     <meta charset="utf-8" />
-    <title>AR Logs GitHub</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Handinnov AR - Tap to Mark</title>
+    
     <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
     <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar-nft.js"></script>
+
     <style>
-        .ui { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100; width: 90%; }
-        .btn { background: #24292e; color: white; border: none; padding: 15px; border-radius: 10px; width: 100%; font-weight: bold; }
-        .status { background: rgba(255,255,255,0.9); color: black; padding: 5px; font-size: 10px; margin-bottom: 5px; border-radius: 5px; }
+        /* CRUCIAL : Force la transparence pour voir la caméra */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: transparent !important;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1000;
+            pointer-events: none; /* Laisse passer le clic vers la scène */
+        }
+
+        .status {
+            background: rgba(0, 0, 0, 0.7);
+            color: #2ecc71;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-family: sans-serif;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .instructions {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-family: sans-serif;
+            font-size: 18px;
+            text-shadow: 2px 2px 4px #000;
+            z-index: 1000;
+            pointer-events: none;
+        }
     </style>
 </head>
 
 <body style="margin: 0; overflow: hidden;">
-    <div class="ui">
-        <div id="status" class="status">Initialisation...</div>
-        <button class="btn" onclick="logToGitHub()">🚀 ENVOYER AUX LOGS GITHUB</button>
+
+    <div class="ui-overlay">
+        <div id="status" class="status">Initialisation GPS & Caméra...</div>
+    </div>
+    
+    <div class="instructions">
+        TOUCHEZ L'ÉCRAN POUR MARQUER
     </div>
 
-    <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;">
-        <a-camera gps-camera rotation-reader></a-camera>
+    <a-scene 
+        embedded 
+        arjs="sourceType: webcam; videoParameters: { facingMode: 'environment' }; debugUIEnabled: false;" 
+        vr-mode-ui="enabled: false"
+        onclick="handleScreenTap()">
+        
+        <a-camera gps-camera rotation-reader>
+            <a-cursor raycaster="objects: .clickable" fuse="false" visible="false"></a-cursor>
+        </a-camera>
+
         <a-entity id="markers-container"></a-entity>
     </a-scene>
 
     <script>
-        // --- CONFIGURATION ---
-        const GITHUB_TOKEN = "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"; // À remplacer (Prudence !)
+        // --- CONFIGURATION À REMPLIR ---
+        const GITHUB_TOKEN = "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";
         const REPO_OWNER = "Jean-SebastienG";
         const REPO_NAME = "Handinnov";
-        // ---------------------
+        // -------------------------------
 
         let userCoords = null;
 
+        // Écoute de la position GPS
         window.addEventListener('gps-camera-update-position', (e) => {
             userCoords = e.detail.position;
-            document.getElementById('status').innerText = `Prêt : ${userCoords.latitude.toFixed(5)}, ${userCoords.longitude.toFixed(5)}`;
+            document.getElementById('status').innerText = 
+                `GPS OK: ${userCoords.latitude.toFixed(5)}, ${userCoords.longitude.toFixed(5)}`;
         });
 
-        async function logToGitHub() {
-            if (!userCoords) return alert("GPS non fixé");
+        // Gestion du Tap sur l'écran
+        function handleScreenTap() {
+            if (!userCoords) {
+                alert("GPS non fixé. Vérifiez vos autorisations de position.");
+                return;
+            }
+            
+            const lat = userCoords.latitude;
+            const lng = userCoords.longitude;
+            
+            // 1. On affiche le marqueur immédiatement
+            renderMarker(lat, lng);
+            
+            // 2. On l'envoie dans les logs GitHub
+            logToGitHub(lat, lng);
+        }
 
+        function renderMarker(lat, lng) {
+            const container = document.getElementById('markers-container');
+            const entity = document.createElement('a-entity');
+            
+            // Placement GPS
+            entity.setAttribute('gps-entity-place', `latitude: ${lat}; longitude: ${lng};`);
+            
+            // Sphère visuelle verte
+            const sphere = document.createElement('a-sphere');
+            sphere.setAttribute('radius', '2');
+            sphere.setAttribute('color', '#2ecc71');
+            sphere.setAttribute('material', 'emissive: #2ecc71; emissiveIntensity: 0.5');
+            
+            // Texte d'info (flotte au dessus)
+            const text = document.createElement('a-text');
+            text.setAttribute('value', 'ACCESSIBLE');
+            text.setAttribute('align', 'center');
+            text.setAttribute('scale', '12 12 12');
+            text.setAttribute('position', '0 5 0');
+            text.setAttribute('look-at', '[gps-camera]');
+
+            entity.appendChild(sphere);
+            entity.appendChild(text);
+            container.appendChild(entity);
+        }
+
+        async function logToGitHub(lat, lng) {
             const timestamp = new Date().toISOString();
-            const message = `Nouvel accès détecté : Lat ${userCoords.latitude}, Lng ${userCoords.longitude}`;
-            const fileName = `logs/access-${Date.now()}.json`;
-            const content = btoa(JSON.stringify({
+            const id = Date.now();
+            const fileName = `logs/access-${id}.json`;
+            
+            const data = {
+                id: id,
                 date: timestamp,
-                lat: userCoords.latitude,
-                lng: userCoords.longitude,
-                type: "accessible"
-            }));
+                lat: lat,
+                lng: lng,
+                status: "accessible"
+            };
 
-            document.getElementById('status').innerText = "Envoi vers GitHub...";
+            const content = btoa(JSON.stringify(data, null, 2));
 
             try {
                 const response = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${fileName}`, {
@@ -60,20 +157,16 @@
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({
-                        message: `Log AR: ${message}`,
+                        message: `Nouveau point accessibilité : ${lat}, ${lng}`,
                         content: content
                     })
                 });
 
                 if (response.ok) {
-                    alert("Succès ! Regarde l'onglet 'Actions' ou tes fichiers sur GitHub.");
-                    document.getElementById('status').innerText = "Log enregistré !";
-                } else {
-                    throw new Error("Erreur API");
+                    console.log("Log enregistré sur GitHub !");
                 }
             } catch (err) {
-                console.error(err);
-                alert("Erreur lors de l'envoi vers GitHub.");
+                console.error("Erreur lors de l'envoi GitHub:", err);
             }
         }
     </script>
